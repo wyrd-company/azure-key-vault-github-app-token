@@ -81,7 +81,11 @@ jobs:
         env:
           TOKEN: ${{ steps.mint-self.outputs.token }}
           OTHER_REPO: ${{ inputs.other-repository }}
+          OTHER_INSTALLATION_ID: ${{ steps.mint-other.outputs.installation-id }}
+          SELF_INSTALLATION_ID: ${{ steps.mint-self.outputs.installation-id }}
         run: |
+          test -n "$SELF_INSTALLATION_ID" -a "$OTHER_INSTALLATION_ID" = "$SELF_INSTALLATION_ID"
+
           status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.github+json" \
@@ -195,5 +199,6 @@ jobs:
           code=$?
           set -e
           test "$code" -ne 0
-          grep -Fq "::error::installation-scope: installation reaches repositories outside 'installation-repositories':" <<<"$output"
-          grep -Fq "$OTHER_REPO" <<<"$output"
+          line="$(grep -F "::error::installation-scope: installation reaches repositories outside 'installation-repositories': " <<<"$output")"
+          repos_csv="${line#*outside \'installation-repositories\': }"
+          printf '%s\n' "$repos_csv" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep -Fxiq "$OTHER_REPO"
