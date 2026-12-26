@@ -19,7 +19,53 @@ function getState(name, env = process.env) {
 }
 
 // src/errors.ts
-var SAFE_ERROR_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+var ENTRA_ERROR_CODES = /* @__PURE__ */ new Set([
+  "access_denied",
+  "consent_required",
+  "interaction_required",
+  "invalid_client",
+  "invalid_grant",
+  "invalid_request",
+  "invalid_resource",
+  "invalid_scope",
+  "login_required",
+  "server_error",
+  "temporarily_unavailable",
+  "unauthorized_client",
+  "unsupported_grant_type"
+]);
+var KEY_VAULT_ERROR_CODES = /* @__PURE__ */ new Set([
+  "BadParameter",
+  "Conflict",
+  "Forbidden",
+  "InternalError",
+  "KeyDisabled",
+  "KeyExpired",
+  "KeyNotFound",
+  "KeyNotYetValid",
+  "KeyOperationNotAllowed",
+  "MethodNotAllowed",
+  "ServiceUnavailable",
+  "Throttled",
+  "Unauthorized",
+  "VaultNotFound"
+]);
+var GITHUB_ERROR_CODES = /* @__PURE__ */ new Set([
+  "already_exists",
+  "custom",
+  "forbidden",
+  "invalid",
+  "missing",
+  "missing_field",
+  "not_found",
+  "unauthorized",
+  "unprocessable"
+]);
+var ALL_RECOGNIZED_CODES = /* @__PURE__ */ new Set([
+  ...ENTRA_ERROR_CODES,
+  ...KEY_VAULT_ERROR_CODES,
+  ...GITHUB_ERROR_CODES
+]);
 var StageError = class extends Error {
   stage;
   status;
@@ -29,23 +75,24 @@ var StageError = class extends Error {
     if (details.status !== void 0) {
       parts.push(`HTTP ${details.status}`);
     }
-    if (details.code !== void 0 && SAFE_ERROR_CODE.test(details.code)) {
-      parts.push(`code=${details.code}`);
+    const recognizedCode = details.code !== void 0 && ALL_RECOGNIZED_CODES.has(details.code) ? details.code : void 0;
+    if (recognizedCode !== void 0) {
+      parts.push(`code=${recognizedCode}`);
     }
     const suffix = parts.length > 0 ? ` (${parts.join(", ")})` : "";
     super(`${stage}: ${detail}${suffix}`);
     this.name = "StageError";
     this.stage = stage;
     this.status = details.status;
-    this.code = details.code;
+    this.code = recognizedCode;
   }
 };
-function safeCode(value) {
+function allowedCode(value, allowlist) {
   if (typeof value !== "string") {
     return void 0;
   }
   const trimmed = value.trim();
-  return SAFE_ERROR_CODE.test(trimmed) ? trimmed : void 0;
+  return allowlist.has(trimmed) ? trimmed : void 0;
 }
 function extractServiceErrorCode(bodyText, kind) {
   if (!bodyText) {
@@ -62,25 +109,31 @@ function extractServiceErrorCode(bodyText, kind) {
   }
   const record = parsed;
   if (kind === "entra") {
-    return safeCode(record.error);
+    return allowedCode(record.error, ENTRA_ERROR_CODES);
   }
   if (kind === "key-vault") {
     const errObj = record.error;
     if (errObj && typeof errObj === "object") {
-      return safeCode(errObj.code);
+      return allowedCode(
+        errObj.code,
+        KEY_VAULT_ERROR_CODES
+      );
     }
     return void 0;
   }
   if (Array.isArray(record.errors) && record.errors.length > 0) {
     const first = record.errors[0];
     if (first && typeof first === "object") {
-      const code = safeCode(first.code);
+      const code = allowedCode(
+        first.code,
+        GITHUB_ERROR_CODES
+      );
       if (code) {
         return code;
       }
     }
   }
-  return safeCode(record.code);
+  return allowedCode(record.code, GITHUB_ERROR_CODES);
 }
 
 // src/github.ts

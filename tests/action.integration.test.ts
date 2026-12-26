@@ -868,13 +868,112 @@ describe("azure-key-vault-github-app-token integration", () => {
           assert.ok(err instanceof StageError);
           assert.equal(err.stage, "token-revoke");
           assert.equal(err.status, 500);
-          assert.equal(err.code, "revoke_failed");
+          assert.equal(err.code, undefined);
           assertNoSecretLeakage(err.message);
+          return true;
+        },
+      );
+
+      // 6. Unrecognized / credential-shaped service error codes are dropped (retaining HTTP status)
+      resetState();
+      state.entraStatus = 401;
+      state.entraErrorBody = JSON.stringify({
+        error: SENTINELS.installationToken,
+      });
+      await assert.rejects(
+        () =>
+          runMain(baseEnv(outputFile, stateFile), {
+            fetch: createMockFetch(),
+            entraBaseUrl: baseUrl,
+            stdout: { write: () => {} },
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof StageError);
+          assert.equal(err.stage, "azure-sign-in");
+          assert.equal(err.status, 401);
+          assert.equal(err.code, undefined);
+          assert.ok(err.message.includes("HTTP 401"));
+          assert.equal(err.message.includes("code="), false);
+          assertNoSecretLeakage(err.message);
+          return true;
+        },
+      );
+
+      resetState();
+      state.kvStatus = 403;
+      state.kvErrorBody = JSON.stringify({
+        error: { code: SENTINELS.entraAccessToken },
+      });
+      await assert.rejects(
+        () =>
+          runMain(baseEnv(outputFile, stateFile), {
+            fetch: createMockFetch(),
+            entraBaseUrl: baseUrl,
+            stdout: { write: () => {} },
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof StageError);
+          assert.equal(err.stage, "key-vault-sign");
+          assert.equal(err.status, 403);
+          assert.equal(err.code, undefined);
+          assert.ok(err.message.includes("HTTP 403"));
+          assertNoSecretLeakage(err.message);
+          return true;
+        },
+      );
+
+      // 7. Malformed repository full_name from GitHub is redacted in installation-scope diagnostics
+      resetState();
+      state.installationReposPages = [
+        ["wyrd-company/repo-a", `invalid ${SENTINELS.installationToken}`],
+      ];
+      await assert.rejects(
+        () =>
+          runMain(
+            baseEnv(outputFile, stateFile, {
+              "INPUT_INSTALLATION-REPOSITORIES": "wyrd-company/repo-a",
+            }),
+            {
+              fetch: createMockFetch(),
+              entraBaseUrl: baseUrl,
+              stdout: { write: () => {} },
+            },
+          ),
+        (err: unknown) => {
+          assert.ok(err instanceof StageError);
+          assert.equal(err.stage, "installation-scope");
+          assert.ok(err.message.includes("<invalid-repository-name>"));
+          assertNoSecretLeakage(err.message, [state.lastKvSignature]);
           return true;
         },
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("declares the full set of GitHub App permission inputs in action.yml", () => {
+    const repoRoot = path.resolve(import.meta.dirname, "..");
+    const manifest = readFileSync(path.join(repoRoot, "action.yml"), "utf8");
+    for (const requiredPermission of [
+      "permission-actions:",
+      "permission-artifact-metadata:",
+      "permission-attestations:",
+      "permission-code-quality:",
+      "permission-contents:",
+      "permission-custom-properties-for-organizations:",
+      "permission-discussions:",
+      "permission-enterprise-custom-properties-for-organizations:",
+      "permission-merge-queues:",
+      "permission-organization-copilot-agent-settings:",
+      "permission-organization-external-properties-for-repos:",
+      "permission-pull-requests:",
+      "permission-workflows:",
+    ]) {
+      assert.ok(
+        manifest.includes(`  ${requiredPermission}`),
+        `action.yml must declare ${requiredPermission}`,
+      );
     }
   });
 

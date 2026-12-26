@@ -5,6 +5,7 @@ import type { InstallationScopePolicy, PermissionLevel } from "./inputs.ts";
 const GITHUB_API_VERSION = "2022-11-28";
 const USER_AGENT = "wyrd-company-azure-key-vault-github-app-token";
 const MAX_SCOPE_PAGES = 500;
+const SAFE_REPO_FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 
 export interface InstallationInfo {
   id: number;
@@ -431,7 +432,11 @@ export async function verifyInstallationScope(
             ? lower.startsWith(`${policy.ownerLower}/`)
             : policy.reposLower.has(lower);
         if (!allowed) {
-          unexpected.push(fullName);
+          unexpected.push(
+            SAFE_REPO_FULL_NAME.test(fullName)
+              ? fullName
+              : "<invalid-repository-name>",
+          );
         }
       }
 

@@ -163,4 +163,38 @@ describe("parseMainInputs", () => {
       );
     }
   });
+
+  it("never echoes rejected input values in error diagnostics", () => {
+    const sentinel = "ghs_SECRET_REJECTED_INPUT_VALUE";
+    assert.throws(
+      () => parseMainInputs(baseEnv({ INPUT_REPOSITORIES: `org/${sentinel}` })),
+      (err: unknown) => {
+        assert.ok(err instanceof StageError);
+        assert.equal(err.message.includes(sentinel), false);
+        return true;
+      },
+    );
+
+    assert.throws(
+      () =>
+        parseMainInputs(
+          baseEnv({ "INPUT_INSTALLATION-REPOSITORIES": sentinel }),
+        ),
+      (err: unknown) => {
+        assert.ok(err instanceof StageError);
+        assert.equal(err.message.includes(sentinel), false);
+        return true;
+      },
+    );
+
+    assert.throws(
+      () =>
+        parseMainInputs(baseEnv({ [`INPUT_PERMISSION-${sentinel}!`]: "read" })),
+      (err: unknown) => {
+        assert.ok(err instanceof StageError);
+        assert.equal(err.message.includes(sentinel), false);
+        return true;
+      },
+    );
+  });
 });

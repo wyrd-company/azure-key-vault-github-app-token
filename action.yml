@@ -42,8 +42,17 @@ inputs:
   permission-administration:
     description: GitHub App permission for administration (read, write, or admin).
     required: false
+  permission-artifact-metadata:
+    description: GitHub App permission for artifact_metadata (read, write, or admin).
+    required: false
+  permission-attestations:
+    description: GitHub App permission for attestations (read, write, or admin).
+    required: false
   permission-checks:
     description: GitHub App permission for checks (read, write, or admin).
+    required: false
+  permission-code-quality:
+    description: GitHub App permission for code_quality (read, write, or admin).
     required: false
   permission-codespaces:
     description: GitHub App permission for codespaces (read, write, or admin).
@@ -51,14 +60,23 @@ inputs:
   permission-contents:
     description: GitHub App permission for contents (read, write, or admin).
     required: false
+  permission-custom-properties-for-organizations:
+    description: GitHub App permission for custom_properties_for_organizations (read, write, or admin).
+    required: false
   permission-dependabot-secrets:
     description: GitHub App permission for dependabot_secrets (read, write, or admin).
     required: false
   permission-deployments:
     description: GitHub App permission for deployments (read, write, or admin).
     required: false
+  permission-discussions:
+    description: GitHub App permission for discussions (read, write, or admin).
+    required: false
   permission-email-addresses:
     description: GitHub App permission for email_addresses (read, write, or admin).
+    required: false
+  permission-enterprise-custom-properties-for-organizations:
+    description: GitHub App permission for enterprise_custom_properties_for_organizations (read, write, or admin).
     required: false
   permission-environments:
     description: GitHub App permission for environments (read, write, or admin).
@@ -81,6 +99,9 @@ inputs:
   permission-members:
     description: GitHub App permission for members (read, write, or admin).
     required: false
+  permission-merge-queues:
+    description: GitHub App permission for merge_queues (read, write, or admin).
+    required: false
   permission-metadata:
     description: GitHub App permission for metadata (read, write, or admin).
     required: false
@@ -89,6 +110,9 @@ inputs:
     required: false
   permission-organization-announcement-banners:
     description: GitHub App permission for organization_announcement_banners (read, write, or admin).
+    required: false
+  permission-organization-copilot-agent-settings:
+    description: GitHub App permission for organization_copilot_agent_settings (read, write, or admin).
     required: false
   permission-organization-copilot-seat-management:
     description: GitHub App permission for organization_copilot_seat_management (read, write, or admin).
@@ -104,6 +128,9 @@ inputs:
     required: false
   permission-organization-events:
     description: GitHub App permission for organization_events (read, write, or admin).
+    required: false
+  permission-organization-external-properties-for-repos:
+    description: GitHub App permission for organization_external_properties_for_repos (read, write, or admin).
     required: false
   permission-organization-hooks:
     description: GitHub App permission for organization_hooks (read, write, or admin).

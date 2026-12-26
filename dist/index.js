@@ -44,7 +44,53 @@ function saveState(name, value, env = process.env) {
 }
 
 // src/errors.ts
-var SAFE_ERROR_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+var ENTRA_ERROR_CODES = /* @__PURE__ */ new Set([
+  "access_denied",
+  "consent_required",
+  "interaction_required",
+  "invalid_client",
+  "invalid_grant",
+  "invalid_request",
+  "invalid_resource",
+  "invalid_scope",
+  "login_required",
+  "server_error",
+  "temporarily_unavailable",
+  "unauthorized_client",
+  "unsupported_grant_type"
+]);
+var KEY_VAULT_ERROR_CODES = /* @__PURE__ */ new Set([
+  "BadParameter",
+  "Conflict",
+  "Forbidden",
+  "InternalError",
+  "KeyDisabled",
+  "KeyExpired",
+  "KeyNotFound",
+  "KeyNotYetValid",
+  "KeyOperationNotAllowed",
+  "MethodNotAllowed",
+  "ServiceUnavailable",
+  "Throttled",
+  "Unauthorized",
+  "VaultNotFound"
+]);
+var GITHUB_ERROR_CODES = /* @__PURE__ */ new Set([
+  "already_exists",
+  "custom",
+  "forbidden",
+  "invalid",
+  "missing",
+  "missing_field",
+  "not_found",
+  "unauthorized",
+  "unprocessable"
+]);
+var ALL_RECOGNIZED_CODES = /* @__PURE__ */ new Set([
+  ...ENTRA_ERROR_CODES,
+  ...KEY_VAULT_ERROR_CODES,
+  ...GITHUB_ERROR_CODES
+]);
 var StageError = class extends Error {
   stage;
   status;
@@ -54,23 +100,24 @@ var StageError = class extends Error {
     if (details.status !== void 0) {
       parts.push(`HTTP ${details.status}`);
     }
-    if (details.code !== void 0 && SAFE_ERROR_CODE.test(details.code)) {
-      parts.push(`code=${details.code}`);
+    const recognizedCode = details.code !== void 0 && ALL_RECOGNIZED_CODES.has(details.code) ? details.code : void 0;
+    if (recognizedCode !== void 0) {
+      parts.push(`code=${recognizedCode}`);
     }
     const suffix = parts.length > 0 ? ` (${parts.join(", ")})` : "";
     super(`${stage}: ${detail}${suffix}`);
     this.name = "StageError";
     this.stage = stage;
     this.status = details.status;
-    this.code = details.code;
+    this.code = recognizedCode;
   }
 };
-function safeCode(value) {
+function allowedCode(value, allowlist) {
   if (typeof value !== "string") {
     return void 0;
   }
   const trimmed = value.trim();
-  return SAFE_ERROR_CODE.test(trimmed) ? trimmed : void 0;
+  return allowlist.has(trimmed) ? trimmed : void 0;
 }
 function extractServiceErrorCode(bodyText, kind) {
   if (!bodyText) {
@@ -87,25 +134,31 @@ function extractServiceErrorCode(bodyText, kind) {
   }
   const record = parsed;
   if (kind === "entra") {
-    return safeCode(record.error);
+    return allowedCode(record.error, ENTRA_ERROR_CODES);
   }
   if (kind === "key-vault") {
     const errObj = record.error;
     if (errObj && typeof errObj === "object") {
-      return safeCode(errObj.code);
+      return allowedCode(
+        errObj.code,
+        KEY_VAULT_ERROR_CODES
+      );
     }
     return void 0;
   }
   if (Array.isArray(record.errors) && record.errors.length > 0) {
     const first = record.errors[0];
     if (first && typeof first === "object") {
-      const code = safeCode(first.code);
+      const code = allowedCode(
+        first.code,
+        GITHUB_ERROR_CODES
+      );
       if (code) {
         return code;
       }
     }
   }
-  return safeCode(record.code);
+  return allowedCode(record.code, GITHUB_ERROR_CODES);
 }
 
 // src/azure.ts
@@ -317,6 +370,7 @@ async function signDigestWithKeyVault(vaultUrl, keyName, keyVersion, vaultAccess
 var GITHUB_API_VERSION = "2022-11-28";
 var USER_AGENT = "wyrd-company-azure-key-vault-github-app-token";
 var MAX_SCOPE_PAGES = 500;
+var SAFE_REPO_FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 function githubHeaders(bearerToken) {
   return {
     Authorization: `Bearer ${bearerToken}`,
@@ -641,7 +695,9 @@ async function verifyInstallationScope(githubApiUrl, appJwt, installation, owner
         const lower = fullName.toLowerCase();
         const allowed = policy.kind === "wildcard" ? lower.startsWith(`${policy.ownerLower}/`) : policy.reposLower.has(lower);
         if (!allowed) {
-          unexpected.push(fullName);
+          unexpected.push(
+            SAFE_REPO_FULL_NAME.test(fullName) ? fullName : "<invalid-repository-name>"
+          );
         }
       }
       nextUrl = parseNextLink(response.headers.get("link"), expectedOrigin);
@@ -745,10 +801,7 @@ function parsePermissions(env) {
     }
     const suffix = key.slice(prefix.length).toLowerCase();
     if (!suffix || !/^[a-z0-9-]+$/.test(suffix)) {
-      throw new StageError(
-        "token-request",
-        `invalid permission input name '${key}'`
-      );
+      throw new StageError("token-request", "invalid permission input name");
     }
     if (!PERMISSION_LEVELS.has(value)) {
       throw new StageError(
@@ -795,7 +848,7 @@ function parseInstallationRepositories(raw) {
     if (parts.length !== 2 || !parts[0] || !parts[1] || !OWNER_OR_REPO_PATTERN.test(parts[0]) || !OWNER_OR_REPO_PATTERN.test(parts[1])) {
       throw new StageError(
         "installation-scope",
-        `input 'installation-repositories' entry '${entry}' must be in '<owner>/<repository>' form`
+        "input 'installation-repositories' entries must be in '<owner>/<repository>' form"
       );
     }
     reposLower.add(`${parts[0].toLowerCase()}/${parts[1].toLowerCase()}`);
@@ -855,7 +908,7 @@ function parseMainInputs(env = process.env) {
     if (!OWNER_OR_REPO_PATTERN.test(repo)) {
       throw new StageError(
         "token-request",
-        `input 'repositories' entry '${repo}' must be a repository name under owner without '/'`
+        "input 'repositories' entries must be repository names under owner without '/'"
       );
     }
   }

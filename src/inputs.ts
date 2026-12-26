@@ -123,10 +123,7 @@ function parsePermissions(
     }
     const suffix = key.slice(prefix.length).toLowerCase();
     if (!suffix || !/^[a-z0-9-]+$/.test(suffix)) {
-      throw new StageError(
-        "token-request",
-        `invalid permission input name '${key}'`,
-      );
+      throw new StageError("token-request", "invalid permission input name");
     }
     if (!PERMISSION_LEVELS.has(value as PermissionLevel)) {
       throw new StageError(
@@ -190,7 +187,7 @@ function parseInstallationRepositories(
     ) {
       throw new StageError(
         "installation-scope",
-        `input 'installation-repositories' entry '${entry}' must be in '<owner>/<repository>' form`,
+        "input 'installation-repositories' entries must be in '<owner>/<repository>' form",
       );
     }
     reposLower.add(`${parts[0].toLowerCase()}/${parts[1].toLowerCase()}`);
@@ -259,7 +256,7 @@ export function parseMainInputs(env: Env = process.env): MainConfig {
     if (!OWNER_OR_REPO_PATTERN.test(repo)) {
       throw new StageError(
         "token-request",
-        `input 'repositories' entry '${repo}' must be a repository name under owner without '/'`,
+        "input 'repositories' entries must be repository names under owner without '/'",
       );
     }
   }

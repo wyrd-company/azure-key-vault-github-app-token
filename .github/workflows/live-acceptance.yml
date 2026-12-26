@@ -1,0 +1,153 @@
+name: Live acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      other-repository:
+        description: Another repository in the same installation (owner/repo) to prove cross-repository refusal.
+        required: true
+        type: string
+      omitted-installation-repositories:
+        description: Comma-separated installation-repositories value that intentionally omits a repository the installation reaches.
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  happy-path-and-revocation:
+    name: Happy path, cross-repo denial, and post-step revocation
+    runs-on: ubuntu-26.04
+    environment: azure-acceptance
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: mint
+        uses: ./
+        with:
+          app-id: ${{ vars.ACCEPTANCE_APP_ID }}
+          vault-url: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          key-name: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          azure-tenant-id: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          azure-client-id: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+          permission-contents: read
+      - name: Verify permitted API call succeeds and another repository is refused
+        env:
+          TOKEN: ${{ steps.mint.outputs.token }}
+          OTHER_REPO: ${{ inputs.other-repository }}
+        run: |
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY")"
+          test "$status" = "200"
+
+          other_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$OTHER_REPO")"
+          test "$other_status" = "403" -o "$other_status" = "404"
+      - name: Verify 401 after bundled post step revokes a minted token
+        env:
+          INPUT_APP-ID: ${{ vars.ACCEPTANCE_APP_ID }}
+          INPUT_VAULT-URL: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          INPUT_KEY-NAME: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          INPUT_AZURE-TENANT-ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          INPUT_AZURE-CLIENT-ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+          INPUT_PERMISSION-CONTENTS: read
+        run: |
+          out_file="$RUNNER_TEMP/acceptance_output"
+          state_file="$RUNNER_TEMP/acceptance_state"
+          : > "$out_file"
+          : > "$state_file"
+          GITHUB_OUTPUT="$out_file" GITHUB_STATE="$state_file" node dist/index.js
+          token="$(awk '/^token<</{flag=1; next} /^ghadelimiter_/{flag=0} flag{print}' "$out_file")"
+          test -n "$token"
+          STATE_token="$token" STATE_github-api-url="$GITHUB_API_URL" STATE_skip-token-revoke="false" node dist/post.js
+          revoked_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            -H "Authorization: Bearer $token" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY")"
+          test "$revoked_status" = "401"
+
+  failure-wrong-key:
+    name: Failure at key-vault-sign on wrong key name
+    runs-on: ubuntu-26.04
+    environment: azure-acceptance
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Expect key-vault-sign failure
+        env:
+          INPUT_APP-ID: ${{ vars.ACCEPTANCE_APP_ID }}
+          INPUT_VAULT-URL: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          INPUT_KEY-NAME: nonexistent-acceptance-key
+          INPUT_AZURE-TENANT-ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          INPUT_AZURE-CLIENT-ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+        run: |
+          set +e
+          output="$(node dist/index.js 2>&1)"
+          code=$?
+          set -e
+          test "$code" -ne 0
+          grep -q '::error::key-vault-sign:' <<<"$output"
+
+  failure-no-federation:
+    name: Failure at azure-sign-in without federated credential
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Expect azure-sign-in failure
+        env:
+          INPUT_APP-ID: ${{ vars.ACCEPTANCE_APP_ID }}
+          INPUT_VAULT-URL: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          INPUT_KEY-NAME: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          INPUT_AZURE-TENANT-ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          INPUT_AZURE-CLIENT-ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+        run: |
+          set +e
+          output="$(node dist/index.js 2>&1)"
+          code=$?
+          set -e
+          test "$code" -ne 0
+          grep -q '::error::azure-sign-in:' <<<"$output"
+
+  failure-scope-mismatch:
+    name: Failure at installation-scope when installation-repositories omits a reachable repo
+    runs-on: ubuntu-26.04
+    environment: azure-acceptance
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Expect installation-scope failure
+        env:
+          INPUT_APP-ID: ${{ vars.ACCEPTANCE_APP_ID }}
+          INPUT_VAULT-URL: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          INPUT_KEY-NAME: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          INPUT_AZURE-TENANT-ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          INPUT_AZURE-CLIENT-ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+          INPUT_INSTALLATION-REPOSITORIES: ${{ inputs.omitted-installation-repositories }}
+        run: |
+          set +e
+          output="$(node dist/index.js 2>&1)"
+          code=$?
+          set -e
+          test "$code" -ne 0
+          grep -q '::error::installation-scope:' <<<"$output"

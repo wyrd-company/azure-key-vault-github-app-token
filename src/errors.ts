@@ -11,7 +11,56 @@ export interface StageErrorDetails {
   code?: string;
 }
 
-const SAFE_ERROR_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+const ENTRA_ERROR_CODES = new Set([
+  "access_denied",
+  "consent_required",
+  "interaction_required",
+  "invalid_client",
+  "invalid_grant",
+  "invalid_request",
+  "invalid_resource",
+  "invalid_scope",
+  "login_required",
+  "server_error",
+  "temporarily_unavailable",
+  "unauthorized_client",
+  "unsupported_grant_type",
+]);
+
+const KEY_VAULT_ERROR_CODES = new Set([
+  "BadParameter",
+  "Conflict",
+  "Forbidden",
+  "InternalError",
+  "KeyDisabled",
+  "KeyExpired",
+  "KeyNotFound",
+  "KeyNotYetValid",
+  "KeyOperationNotAllowed",
+  "MethodNotAllowed",
+  "ServiceUnavailable",
+  "Throttled",
+  "Unauthorized",
+  "VaultNotFound",
+]);
+
+const GITHUB_ERROR_CODES = new Set([
+  "already_exists",
+  "custom",
+  "forbidden",
+  "invalid",
+  "missing",
+  "missing_field",
+  "not_found",
+  "unauthorized",
+  "unprocessable",
+]);
+
+const ALL_RECOGNIZED_CODES = new Set([
+  ...ENTRA_ERROR_CODES,
+  ...KEY_VAULT_ERROR_CODES,
+  ...GITHUB_ERROR_CODES,
+]);
 
 export class StageError extends Error {
   readonly stage: Stage;
@@ -23,26 +72,33 @@ export class StageError extends Error {
     if (details.status !== undefined) {
       parts.push(`HTTP ${details.status}`);
     }
-    if (details.code !== undefined && SAFE_ERROR_CODE.test(details.code)) {
-      parts.push(`code=${details.code}`);
+    const recognizedCode =
+      details.code !== undefined && ALL_RECOGNIZED_CODES.has(details.code)
+        ? details.code
+        : undefined;
+    if (recognizedCode !== undefined) {
+      parts.push(`code=${recognizedCode}`);
     }
     const suffix = parts.length > 0 ? ` (${parts.join(", ")})` : "";
     super(`${stage}: ${detail}${suffix}`);
     this.name = "StageError";
     this.stage = stage;
     this.status = details.status;
-    this.code = details.code;
+    this.code = recognizedCode;
   }
 }
 
 export type ServiceKind = "entra" | "key-vault" | "github";
 
-function safeCode(value: unknown): string | undefined {
+function allowedCode(
+  value: unknown,
+  allowlist: Set<string>,
+): string | undefined {
   if (typeof value !== "string") {
     return undefined;
   }
   const trimmed = value.trim();
-  return SAFE_ERROR_CODE.test(trimmed) ? trimmed : undefined;
+  return allowlist.has(trimmed) ? trimmed : undefined;
 }
 
 export function extractServiceErrorCode(
@@ -64,26 +120,31 @@ export function extractServiceErrorCode(
   const record = parsed as Record<string, unknown>;
 
   if (kind === "entra") {
-    return safeCode(record.error);
+    return allowedCode(record.error, ENTRA_ERROR_CODES);
   }
 
   if (kind === "key-vault") {
     const errObj = record.error;
     if (errObj && typeof errObj === "object") {
-      return safeCode((errObj as Record<string, unknown>).code);
+      return allowedCode(
+        (errObj as Record<string, unknown>).code,
+        KEY_VAULT_ERROR_CODES,
+      );
     }
     return undefined;
   }
 
-  // GitHub REST API error payloads may have `errors[0].code` or `status`.
   if (Array.isArray(record.errors) && record.errors.length > 0) {
     const first = record.errors[0];
     if (first && typeof first === "object") {
-      const code = safeCode((first as Record<string, unknown>).code);
+      const code = allowedCode(
+        (first as Record<string, unknown>).code,
+        GITHUB_ERROR_CODES,
+      );
       if (code) {
         return code;
       }
     }
   }
-  return safeCode(record.code);
+  return allowedCode(record.code, GITHUB_ERROR_CODES);
 }
