@@ -8,7 +8,9 @@
       "!.ryl_cache",
       "!.intentional/release-model.json",
       "!.toha.json",
+      "!.github/actions/intentional-release",
       "!.github/intentional/plan.json",
+      "!.github/intentional/renovate.json",
       "!**/*.md",
       "!**/*.yaml",
       "!**/*.yml"

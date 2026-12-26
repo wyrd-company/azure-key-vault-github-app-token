@@ -1,5 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>wyrd-company/.github:renovate-config"],
+  "extends": [
+    "github>wyrd-company/.github:renovate-config",
+    "local>wyrd-company/azure-key-vault-github-app-token//.github/intentional/renovate"
+  ],
   "minimumReleaseAge": "3 days"
 }
