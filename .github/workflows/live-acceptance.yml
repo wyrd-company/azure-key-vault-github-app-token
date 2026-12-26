@@ -67,7 +67,7 @@ jobs:
           GITHUB_OUTPUT="$out_file" GITHUB_STATE="$state_file" node dist/index.js
           token="$(awk '/^token<</{flag=1; next} /^ghadelimiter_/{flag=0} flag{print}' "$out_file")"
           test -n "$token"
-          STATE_token="$token" STATE_github-api-url="$GITHUB_API_URL" STATE_skip-token-revoke="false" node dist/post.js
+          env "STATE_token=$token" "STATE_github-api-url=$GITHUB_API_URL" "STATE_skip-token-revoke=false" node dist/post.js
           revoked_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
             -H "Authorization: Bearer $token" \
             -H "Accept: application/vnd.github+json" \
