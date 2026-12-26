@@ -1,0 +1,5 @@
+# Store text with LF line endings and mark generated files.
+* text=auto
+pnpm-lock.yaml linguist-generated=true
+dist/** linguist-generated=true
+.intentional/release-model.json text eol=lf

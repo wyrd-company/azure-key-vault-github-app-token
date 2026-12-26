@@ -1,0 +1,204 @@
+name: Live acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      other-repository:
+        description: Another repository in the same installation (owner/repo) to prove cross-repository denial and scope enforcement.
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  happy-path-and-revocation:
+    name: Happy path, cross-repo denial, and post-step revocation
+    runs-on: ubuntu-26.04
+    environment: azure-acceptance
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Register LIFO post-step revocation probe
+        uses: ./.github/actions/acceptance-post-probe
+        with:
+          token-file: ${{ runner.temp }}/acceptance-minted-token
+      - id: parse-other
+        name: Validate required acceptance variables and parse other-repository
+        env:
+          APP_ID: ${{ vars.ACCEPTANCE_APP_ID }}
+          VAULT_URL: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          KEY_NAME: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          TENANT_ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          CLIENT_ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+          OTHER_REPO: ${{ inputs.other-repository }}
+        run: |
+          test -n "$APP_ID" -a -n "$VAULT_URL" -a -n "$KEY_NAME" -a -n "$TENANT_ID" -a -n "$CLIENT_ID"
+          test "$OTHER_REPO" != "$GITHUB_REPOSITORY"
+          owner="${OTHER_REPO%%/*}"
+          repo="${OTHER_REPO#*/}"
+          test -n "$owner" -a -n "$repo" -a "$owner/$repo" = "$OTHER_REPO"
+          {
+            echo "owner=$owner"
+            echo "repo=$repo"
+          } >> "$GITHUB_OUTPUT"
+      - id: mint-other
+        name: Prove other-repository belongs to this installation
+        uses: ./
+        with:
+          app-id: ${{ vars.ACCEPTANCE_APP_ID }}
+          vault-url: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          key-name: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          azure-tenant-id: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          azure-client-id: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+          owner: ${{ steps.parse-other.outputs.owner }}
+          repositories: ${{ steps.parse-other.outputs.repo }}
+          permission-contents: read
+      - name: Verify installation can access other-repository
+        env:
+          TOKEN: ${{ steps.mint-other.outputs.token }}
+          OTHER_REPO: ${{ inputs.other-repository }}
+        run: |
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$OTHER_REPO")"
+          test "$status" = "200"
+      - id: mint-self
+        name: Mint token scoped only to the calling repository
+        uses: ./
+        with:
+          app-id: ${{ vars.ACCEPTANCE_APP_ID }}
+          vault-url: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          key-name: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          azure-tenant-id: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          azure-client-id: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+          permission-contents: read
+      - name: Verify calling repo succeeds, other repo is refused, and stage token for LIFO post probe
+        env:
+          TOKEN: ${{ steps.mint-self.outputs.token }}
+          OTHER_REPO: ${{ inputs.other-repository }}
+          OTHER_INSTALLATION_ID: ${{ steps.mint-other.outputs.installation-id }}
+          SELF_INSTALLATION_ID: ${{ steps.mint-self.outputs.installation-id }}
+        run: |
+          test -n "$SELF_INSTALLATION_ID" -a "$OTHER_INSTALLATION_ID" = "$SELF_INSTALLATION_ID"
+
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY")"
+          test "$status" = "200"
+
+          other_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$OTHER_REPO")"
+          test "$other_status" = "403" -o "$other_status" = "404"
+
+          install -m 0600 /dev/null "$RUNNER_TEMP/acceptance-minted-token"
+          printf '%s' "$TOKEN" > "$RUNNER_TEMP/acceptance-minted-token"
+
+  failure-wrong-key:
+    name: Failure at key-vault-sign on wrong key name
+    runs-on: ubuntu-26.04
+    environment: azure-acceptance
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Expect Key Vault 404 KeyNotFound at key-vault-sign
+        env:
+          APP_ID: ${{ vars.ACCEPTANCE_APP_ID }}
+          VAULT_URL: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          TENANT_ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          CLIENT_ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+        run: |
+          test -n "$APP_ID" -a -n "$VAULT_URL" -a -n "$TENANT_ID" -a -n "$CLIENT_ID"
+          set +e
+          output="$(env \
+            "INPUT_APP-ID=$APP_ID" \
+            "INPUT_VAULT-URL=$VAULT_URL" \
+            "INPUT_KEY-NAME=nonexistent-acceptance-key" \
+            "INPUT_AZURE-TENANT-ID=$TENANT_ID" \
+            "INPUT_AZURE-CLIENT-ID=$CLIENT_ID" \
+            node dist/index.js 2>&1)"
+          code=$?
+          set -e
+          test "$code" -ne 0
+          grep -Eq '::error::key-vault-sign: .*HTTP 404.*code=KeyNotFound' <<<"$output"
+
+  failure-no-federation:
+    name: Failure at azure-sign-in without federated credential
+    runs-on: ubuntu-26.04
+    environment: azure-acceptance-unfederated
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Expect Entra federated sign-in rejection at azure-sign-in
+        env:
+          APP_ID: ${{ vars.ACCEPTANCE_APP_ID }}
+          VAULT_URL: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          KEY_NAME: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          TENANT_ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          CLIENT_ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+        run: |
+          test -n "$APP_ID" -a -n "$VAULT_URL" -a -n "$KEY_NAME" -a -n "$TENANT_ID" -a -n "$CLIENT_ID"
+          set +e
+          output="$(env \
+            "INPUT_APP-ID=$APP_ID" \
+            "INPUT_VAULT-URL=$VAULT_URL" \
+            "INPUT_KEY-NAME=$KEY_NAME" \
+            "INPUT_AZURE-TENANT-ID=$TENANT_ID" \
+            "INPUT_AZURE-CLIENT-ID=$CLIENT_ID" \
+            node dist/index.js 2>&1)"
+          code=$?
+          set -e
+          test "$code" -ne 0
+          grep -Eq '::error::azure-sign-in: .*HTTP 40[01].*code=invalid_client' <<<"$output"
+
+  failure-scope-mismatch:
+    name: Failure at installation-scope when installation-repositories omits a reachable repo
+    runs-on: ubuntu-26.04
+    environment: azure-acceptance
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Expect installation-scope failure naming other-repository
+        env:
+          APP_ID: ${{ vars.ACCEPTANCE_APP_ID }}
+          VAULT_URL: ${{ vars.ACCEPTANCE_VAULT_URL }}
+          KEY_NAME: ${{ vars.ACCEPTANCE_KEY_NAME }}
+          TENANT_ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          CLIENT_ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+          OTHER_REPO: ${{ inputs.other-repository }}
+        run: |
+          test -n "$APP_ID" -a -n "$VAULT_URL" -a -n "$KEY_NAME" -a -n "$TENANT_ID" -a -n "$CLIENT_ID" -a -n "$OTHER_REPO"
+          set +e
+          output="$(env \
+            "INPUT_APP-ID=$APP_ID" \
+            "INPUT_VAULT-URL=$VAULT_URL" \
+            "INPUT_KEY-NAME=$KEY_NAME" \
+            "INPUT_AZURE-TENANT-ID=$TENANT_ID" \
+            "INPUT_AZURE-CLIENT-ID=$CLIENT_ID" \
+            "INPUT_INSTALLATION-REPOSITORIES=$GITHUB_REPOSITORY" \
+            node dist/index.js 2>&1)"
+          code=$?
+          set -e
+          test "$code" -ne 0
+          line="$(grep -F "::error::installation-scope: installation reaches repositories outside 'installation-repositories': " <<<"$output")"
+          repos_csv="${line#*outside \'installation-repositories\': }"
+          printf '%s\n' "$repos_csv" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep -Fxiq "$OTHER_REPO"

@@ -1,0 +1,231 @@
+name: Azure Key Vault GitHub App Token
+description: Mint a scoped GitHub App installation token by signing the App JWT in Azure Key Vault via Microsoft Entra ID OIDC.
+
+inputs:
+  app-id:
+    description: Numeric GitHub App ID.
+    required: true
+  vault-url:
+    description: Azure Key Vault URL (https:// and host with no path).
+    required: true
+  key-name:
+    description: Azure Key Vault key name holding the GitHub App private key (1 to 127 letters, digits, or dashes).
+    required: true
+  key-version:
+    description: Azure Key Vault key version. Uses the latest enabled version when omitted.
+    required: false
+  azure-tenant-id:
+    description: Microsoft Entra ID tenant ID of the federated identity.
+    required: true
+  azure-client-id:
+    description: Microsoft Entra ID client (application) ID of the federated identity.
+    required: true
+  owner:
+    description: Account that installed the GitHub App. Defaults to the calling repository owner.
+    required: false
+  repositories:
+    description: Repository names under owner, separated by commas or newlines.
+    required: false
+  installation-repositories:
+    description: Repositories the App installation may reach (<owner>/<repository>, comma/newline separated, or a single <owner>/* entry). Fails if the installation reaches any other repository.
+    required: false
+  skip-token-revoke:
+    description: Set to true to skip revoking the installation token in the post step.
+    required: false
+    default: "false"
+  github-api-url:
+    description: GitHub REST API root URL. Defaults to github.api_url.
+    required: false
+  permission-actions:
+    description: GitHub App permission for actions (read, write, or admin).
+    required: false
+  permission-administration:
+    description: GitHub App permission for administration (read, write, or admin).
+    required: false
+  permission-artifact-metadata:
+    description: GitHub App permission for artifact_metadata (read, write, or admin).
+    required: false
+  permission-attestations:
+    description: GitHub App permission for attestations (read, write, or admin).
+    required: false
+  permission-checks:
+    description: GitHub App permission for checks (read, write, or admin).
+    required: false
+  permission-code-quality:
+    description: GitHub App permission for code_quality (read, write, or admin).
+    required: false
+  permission-codespaces:
+    description: GitHub App permission for codespaces (read, write, or admin).
+    required: false
+  permission-contents:
+    description: GitHub App permission for contents (read, write, or admin).
+    required: false
+  permission-custom-properties-for-organizations:
+    description: GitHub App permission for custom_properties_for_organizations (read, write, or admin).
+    required: false
+  permission-dependabot-secrets:
+    description: GitHub App permission for dependabot_secrets (read, write, or admin).
+    required: false
+  permission-deployments:
+    description: GitHub App permission for deployments (read, write, or admin).
+    required: false
+  permission-discussions:
+    description: GitHub App permission for discussions (read, write, or admin).
+    required: false
+  permission-email-addresses:
+    description: GitHub App permission for email_addresses (read, write, or admin).
+    required: false
+  permission-enterprise-custom-properties-for-organizations:
+    description: GitHub App permission for enterprise_custom_properties_for_organizations (read, write, or admin).
+    required: false
+  permission-environments:
+    description: GitHub App permission for environments (read, write, or admin).
+    required: false
+  permission-followers:
+    description: GitHub App permission for followers (read, write, or admin).
+    required: false
+  permission-git-ssh-keys:
+    description: GitHub App permission for git_ssh_keys (read, write, or admin).
+    required: false
+  permission-gpg-keys:
+    description: GitHub App permission for gpg_keys (read, write, or admin).
+    required: false
+  permission-interaction-limits:
+    description: GitHub App permission for interaction_limits (read, write, or admin).
+    required: false
+  permission-issues:
+    description: GitHub App permission for issues (read, write, or admin).
+    required: false
+  permission-members:
+    description: GitHub App permission for members (read, write, or admin).
+    required: false
+  permission-merge-queues:
+    description: GitHub App permission for merge_queues (read, write, or admin).
+    required: false
+  permission-metadata:
+    description: GitHub App permission for metadata (read, write, or admin).
+    required: false
+  permission-organization-administration:
+    description: GitHub App permission for organization_administration (read, write, or admin).
+    required: false
+  permission-organization-announcement-banners:
+    description: GitHub App permission for organization_announcement_banners (read, write, or admin).
+    required: false
+  permission-organization-copilot-agent-settings:
+    description: GitHub App permission for organization_copilot_agent_settings (read, write, or admin).
+    required: false
+  permission-organization-copilot-seat-management:
+    description: GitHub App permission for organization_copilot_seat_management (read, write, or admin).
+    required: false
+  permission-organization-custom-org-roles:
+    description: GitHub App permission for organization_custom_org_roles (read, write, or admin).
+    required: false
+  permission-organization-custom-properties:
+    description: GitHub App permission for organization_custom_properties (read, write, or admin).
+    required: false
+  permission-organization-custom-roles:
+    description: GitHub App permission for organization_custom_roles (read, write, or admin).
+    required: false
+  permission-organization-events:
+    description: GitHub App permission for organization_events (read, write, or admin).
+    required: false
+  permission-organization-external-properties-for-repos:
+    description: GitHub App permission for organization_external_properties_for_repos (read, write, or admin).
+    required: false
+  permission-organization-hooks:
+    description: GitHub App permission for organization_hooks (read, write, or admin).
+    required: false
+  permission-organization-packages:
+    description: GitHub App permission for organization_packages (read, write, or admin).
+    required: false
+  permission-organization-personal-access-token-requests:
+    description: GitHub App permission for organization_personal_access_token_requests (read, write, or admin).
+    required: false
+  permission-organization-personal-access-tokens:
+    description: GitHub App permission for organization_personal_access_tokens (read, write, or admin).
+    required: false
+  permission-organization-plan:
+    description: GitHub App permission for organization_plan (read, write, or admin).
+    required: false
+  permission-organization-projects:
+    description: GitHub App permission for organization_projects (read, write, or admin).
+    required: false
+  permission-organization-secrets:
+    description: GitHub App permission for organization_secrets (read, write, or admin).
+    required: false
+  permission-organization-self-hosted-runners:
+    description: GitHub App permission for organization_self_hosted_runners (read, write, or admin).
+    required: false
+  permission-organization-user-blocking:
+    description: GitHub App permission for organization_user_blocking (read, write, or admin).
+    required: false
+  permission-packages:
+    description: GitHub App permission for packages (read, write, or admin).
+    required: false
+  permission-pages:
+    description: GitHub App permission for pages (read, write, or admin).
+    required: false
+  permission-plan:
+    description: GitHub App permission for plan (read, write, or admin).
+    required: false
+  permission-profile:
+    description: GitHub App permission for profile (read, write, or admin).
+    required: false
+  permission-pull-requests:
+    description: GitHub App permission for pull_requests (read, write, or admin).
+    required: false
+  permission-repository-advisories:
+    description: GitHub App permission for repository_advisories (read, write, or admin).
+    required: false
+  permission-repository-custom-properties:
+    description: GitHub App permission for repository_custom_properties (read, write, or admin).
+    required: false
+  permission-repository-hooks:
+    description: GitHub App permission for repository_hooks (read, write, or admin).
+    required: false
+  permission-repository-projects:
+    description: GitHub App permission for repository_projects (read, write, or admin).
+    required: false
+  permission-secret-scanning-alerts:
+    description: GitHub App permission for secret_scanning_alerts (read, write, or admin).
+    required: false
+  permission-secrets:
+    description: GitHub App permission for secrets (read, write, or admin).
+    required: false
+  permission-security-events:
+    description: GitHub App permission for security_events (read, write, or admin).
+    required: false
+  permission-single-file:
+    description: GitHub App permission for single_file (read, write, or admin).
+    required: false
+  permission-starring:
+    description: GitHub App permission for starring (read, write, or admin).
+    required: false
+  permission-statuses:
+    description: GitHub App permission for statuses (read, write, or admin).
+    required: false
+  permission-team-discussions:
+    description: GitHub App permission for team_discussions (read, write, or admin).
+    required: false
+  permission-vulnerability-alerts:
+    description: GitHub App permission for vulnerability_alerts (read, write, or admin).
+    required: false
+  permission-workflows:
+    description: GitHub App permission for workflows (read, write, or admin).
+    required: false
+
+outputs:
+  token:
+    description: GitHub App installation token (masked in workflow logs before output).
+  installation-id:
+    description: Numeric ID of the GitHub App installation.
+  app-slug:
+    description: Slug of the GitHub App.
+  expires-at:
+    description: Token expiration timestamp as returned by GitHub.
+
+runs:
+  using: node24
+  main: dist/index.js
+  post: dist/post.js
+  post-if: always()
