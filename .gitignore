@@ -80,8 +80,11 @@ out
 
 # Nuxt.js build / generate output
 .nuxt
-dist
 .output
+
+# Linter caches
+.rumdl_cache/
+.ryl_cache/
 
 # Gatsby files
 .cache/
