@@ -1,0 +1,13 @@
+name: Acceptance post-revocation probe
+description: Runs in LIFO post order after the token action's registered post step to verify the minted token returns HTTP 401.
+
+inputs:
+  token-file:
+    description: Path in RUNNER_TEMP containing the minted token to probe after revocation.
+    required: true
+
+runs:
+  using: node24
+  main: noop.mjs
+  post: probe.mjs
+  post-if: success()
